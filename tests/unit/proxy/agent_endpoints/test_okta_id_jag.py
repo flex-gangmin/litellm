@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable, Mapping
 from typing import Final
+from unittest.mock import AsyncMock
 
 import jwt
 import pytest
@@ -393,3 +394,117 @@ async def test_redemption_rejects_a_retired_app_binding(gateway: Gateway) -> Non
 
     assert isinstance(result, SubjectTokenRefusal)
     assert result.error == "invalid_grant"
+
+
+@pytest.mark.asyncio
+async def test_id_jag_resolves_act_sub_before_resource_client_id() -> None:
+    from litellm.proxy.agent_endpoints.okta_identity import IdJagAgents, OktaIssuer, id_jag_agent
+    from litellm.types.proxy.agent_identity import AgentStamp
+
+    bound: Final = okta_agent(mode="delegated", client="0oa-agent-app")
+    lookup: Final = AsyncMock(
+        side_effect=lambda org, identifier, *, check_retired: bound if identifier == "0oa-agent-app" else None
+    )
+
+    async def grants(user_id: str, team_id: str | None, /) -> frozenset[str]:
+        return frozenset({bound.agent_id})
+
+    async def record(context: object, /) -> None:
+        return None
+
+    stamp: Final = await id_jag_agent(
+        {"iss": ORG_SERVER, "act": {"sub": "0oa-agent-app"}},
+        "litellm-portfolio-demo",
+        MARIA,
+        None,
+        IdJagAgents({ORG_SERVER: OktaIssuer("acme", accepts_access_tokens=False)}, lookup, grants, record),
+    )
+
+    assert stamp == AgentStamp(agent_id=bound.agent_id, binding_revision=bound.identity.revision)
+    assert [call.args[1] for call in lookup.call_args_list] == ["0oa-agent-app"]
+
+
+@pytest.mark.asyncio
+async def test_id_jag_resolves_act_sub_matching_workload_principal_id() -> None:
+    from litellm.proxy.agent_endpoints.okta_identity import IdJagAgents, OktaIssuer, id_jag_agent
+    from litellm.types.proxy.agent_identity import AgentStamp
+
+    base: Final = okta_agent(mode="delegated", client="0oa-agent-app")
+    assert base.identity is not None
+    bound: Final = base.model_copy(
+        update={"identity": base.identity.model_copy(update={"workload_principal_id": "wlp-agent-123"})}
+    )
+
+    async def lookup(org: str, identifier: str, /, *, check_retired: bool) -> object:
+        return bound if identifier == "wlp-agent-123" else None
+
+    async def grants(user_id: str, team_id: str | None, /) -> frozenset[str]:
+        return frozenset({bound.agent_id})
+
+    async def record(context: object, /) -> None:
+        return None
+
+    stamp: Final = await id_jag_agent(
+        {"iss": ORG_SERVER, "act": {"sub": "wlp-agent-123"}},
+        "litellm-portfolio-demo",
+        MARIA,
+        None,
+        IdJagAgents({ORG_SERVER: OktaIssuer("acme", accepts_access_tokens=False)}, lookup, grants, record),
+    )
+
+    assert stamp == AgentStamp(agent_id=bound.agent_id, binding_revision=bound.identity.revision)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_act", ["not-a-dict", {}, {"sub": ""}, {"sub": 123}])
+async def test_id_jag_malformed_act_fails_closed(bad_act: object) -> None:
+    from litellm.proxy.agent_endpoints.okta_identity import IdJagAgents, OktaIssuer, id_jag_agent
+    from litellm.types.proxy.agent_identity import AgentIdentityFailure
+
+    async def lookup(org: str, identifier: str, /, *, check_retired: bool) -> None:
+        return None
+
+    async def grants(user_id: str, team_id: str | None, /) -> frozenset[str]:
+        return frozenset()
+
+    async def record(context: object, /) -> None:
+        return None
+
+    result: Final = await id_jag_agent(
+        {"iss": ORG_SERVER, "act": bad_act},
+        APP,
+        MARIA,
+        None,
+        IdJagAgents({ORG_SERVER: OktaIssuer("acme", accepts_access_tokens=False)}, lookup, grants, record),
+    )
+
+    assert isinstance(result, AgentIdentityFailure)
+    assert result.message == "Invalid actor claim"
+
+
+@pytest.mark.asyncio
+async def test_id_jag_falls_back_to_client_id_when_act_sub_is_unbound() -> None:
+    from litellm.proxy.agent_endpoints.okta_identity import IdJagAgents, OktaIssuer, id_jag_agent
+    from litellm.types.proxy.agent_identity import AgentStamp
+
+    bound: Final = okta_agent(mode="delegated", client=APP)
+    lookup: Final = AsyncMock(
+        side_effect=lambda org, identifier, *, check_retired: bound if identifier == APP else None
+    )
+
+    async def grants(user_id: str, team_id: str | None, /) -> frozenset[str]:
+        return frozenset({bound.agent_id})
+
+    async def record(context: object, /) -> None:
+        return None
+
+    stamp: Final = await id_jag_agent(
+        {"iss": ORG_SERVER, "act": {"sub": "unbound-actor"}},
+        APP,
+        MARIA,
+        None,
+        IdJagAgents({ORG_SERVER: OktaIssuer("acme", accepts_access_tokens=False)}, lookup, grants, record),
+    )
+
+    assert stamp == AgentStamp(agent_id=bound.agent_id, binding_revision=bound.identity.revision)
+    assert [call.args[1] for call in lookup.call_args_list] == ["unbound-actor", APP]
