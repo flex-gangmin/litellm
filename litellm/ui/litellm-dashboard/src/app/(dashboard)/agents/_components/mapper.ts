@@ -9,7 +9,7 @@ import {
 import type { DiscoveredAgentCardSelection } from "./agent_card_discovery";
 import { overlayDiscoveredCardParams } from "./agent_discovery_utils";
 import { unmountedA2AFieldNames } from "./agent_form_fields";
-import { withAgentIdentity } from "./agent_identity";
+import { isBoundIdentityProvider, withAgentIdentity } from "./agent_identity";
 import { omitFieldValues, type AgentFormValues, type AgentRequestPayload } from "./AgentFormKit";
 import { buildDynamicAgentData, unmountedDynamicFieldNames } from "./dynamic_agent_form_fields";
 
@@ -34,7 +34,7 @@ const buildAgentData = (
   appliedDiscoveredSelection: DiscoveredAgentCardSelection | null,
 ): AgentRequestPayload | null => {
   if (agentType === CUSTOM_AGENT_TYPE) {
-    if (values.identity_provider === "microsoft_entra") return { agent_name: values.agent_name };
+    if (isBoundIdentityProvider(values.identity_provider)) return { agent_name: values.agent_name };
     return {
       agent_name: values.agent_name,
       agent_card_params: {
