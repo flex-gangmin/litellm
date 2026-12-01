@@ -105,6 +105,7 @@ export const mapAgentCreate = (
   const built = buildAgentData(values, agentType, selectedAgentTypeInfo, appliedDiscoveredSelection);
   if (!built) return null;
   const agentData = withAgentIdentity(built, values);
+  if (typeof agentData === "string") return agentData;
 
   const mcpServersAndGroups = values.allowed_mcp_servers_and_groups ?? {};
   const toolPermissions = values.mcp_tool_permissions ?? {};
@@ -161,7 +162,7 @@ export const mapAgentEdit = (
     appliedDiscoveredSelection: DiscoveredAgentCardSelection | null;
     isDirty: (name: string) => boolean;
   },
-): AgentRequestPayload => {
+): ReturnType<typeof withAgentIdentity> => {
   const values = omitFieldValues(
     submitted,
     dynamicInfo ? unmountedDynamicFieldNames(mountedPanels) : unmountedA2AFieldNames(mountedPanels),
@@ -180,8 +181,10 @@ export const mapAgentEdit = (
       .flatMap((section) => section.fields)
       .some((field) => isDirty(field.name));
 
+  const payload = withAgentIdentity(updateData, values, agent, cardEdited);
+  if (typeof payload === "string") return payload;
   return {
-    ...withAgentIdentity(updateData, values, agent, cardEdited),
+    ...payload,
     object_permission: buildMcpObjectPermission(values),
     access_group_ids: values.access_group_ids ?? [],
   };
