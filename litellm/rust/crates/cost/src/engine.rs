@@ -5,7 +5,7 @@
 use crate::query::{CallKind, PriceQuery};
 use crate::receipt::PriceOutcome;
 use crate::row::RowSource;
-use crate::tokens;
+use crate::{ocr, tokens};
 
 pub fn price(source: &impl RowSource, query: &PriceQuery) -> PriceOutcome {
     match &query.kind {
@@ -18,6 +18,19 @@ pub fn price(source: &impl RowSource, query: &PriceQuery) -> PriceOutcome {
                 header: &query.header,
                 usage,
                 requested_model: requested_model.as_deref(),
+            },
+        ),
+        CallKind::Ocr {
+            pages,
+            annotation_pages,
+            credits,
+        } => ocr::price(
+            source,
+            &query.header,
+            &ocr::OcrUsed {
+                pages: *pages,
+                annotation_pages: *annotation_pages,
+                credits: *credits,
             },
         ),
     }

@@ -6,10 +6,11 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use super::{
-    AfterRows, CallIdentity, CandidateTable, RowProvenance, RowRef, RustRefusal, Tried, candidates,
-    priced_row,
+    AfterRows, CallIdentity, CandidateTable, ModelInfoLookup, RowProvenance, RowRef, RustRefusal,
+    Tried, candidates, priced_row,
 };
 use crate::adjust::{CostConfig, Discounts, Margins};
+use crate::ocr;
 use crate::price::ServiceTier;
 use crate::query::{
     AdjustmentPolicy, Basis, CallKind, Candidate, DataResidency, Header, PriceQuery, PriceSource,
@@ -175,24 +176,13 @@ pub fn price_call<T: PricingTable + ?Sized>(
     call: Call,
     per_call: Option<impl FnOnce(&str) -> T::Row>,
 ) -> PriceOutcome {
-    let (candidates, named) = match named_candidates(table, &call.named, per_call.is_some()) {
+    let found = match &call.kind {
+        CallKind::Tokens { .. } => token_rows(table, &call.named, per_call),
+        CallKind::Ocr { .. } => ocr_rows(table, &call.named, per_call),
+    };
+    let (candidates, rows, source) = match found {
         Ok(found) => found,
         Err(unpriced) => return unpriced.into(),
-    };
-    let rows = pricing_rows(table, named, []);
-    let (rows, source) = match (per_call, candidates.first()) {
-        (Some(lower), Some(first)) => {
-            let provider = first.provider.to_string();
-            let (rows, at) = rows.with_per_call(PER_CALL_ROW, lower(&provider));
-            (
-                rows,
-                PriceSource::Row {
-                    row: at,
-                    breakdown_by_name: false,
-                },
-            )
-        }
-        _ => (rows, PriceSource::Catalog),
     };
     let query = PriceQuery {
         header: Header {
@@ -216,6 +206,99 @@ pub fn price_call<T: PricingTable + ?Sized>(
         kind: call.kind,
     };
     crate::price(&rows, &query)
+}
+
+/// The candidates a query prices under, the rows it may read and where its prices come from
+type FoundRows<R> = (Vec<Candidate>, PricingRows<R>, PriceSource);
+
+/// A token call's rows: the candidates the walk resolves, priced from the first that has a row, or from the row the
+/// caller passed for this call
+fn token_rows<T: PricingTable + ?Sized>(
+    table: &T,
+    named: &Named,
+    per_call: Option<impl FnOnce(&str) -> T::Row>,
+) -> Result<FoundRows<T::Row>, Unpriced> {
+    let (candidates, named) = named_candidates(table, named, per_call.is_some())?;
+    let rows = pricing_rows(table, named, []);
+    Ok(match (per_call, candidates.first()) {
+        (Some(lower), Some(first)) => {
+            let provider = first.provider.to_string();
+            let (rows, at) = rows.with_per_call(PER_CALL_ROW, lower(&provider));
+            let source = PriceSource::Row {
+                row: at,
+                breakdown_by_name: false,
+            };
+            (candidates, rows, source)
+        }
+        _ => (candidates, rows, PriceSource::Catalog),
+    })
+}
+
+/// An OCR call's rows, read one rate at a time: the call's own prices first, then the first catalog row that lists an
+/// OCR price, of its base model (under the call's provider, then its own), the model the response names and the model
+/// requested. A custom-priced call reads its requested model's row alone, as Python fills a deployment's missing rates
+/// from it. Never the token walk, whose rules are Claude's
+fn ocr_rows<T: PricingTable + ?Sized>(
+    table: &T,
+    named: &Named,
+    per_call: Option<impl FnOnce(&str) -> T::Row>,
+) -> Result<FoundRows<T::Row>, Unpriced> {
+    let (provider, names) = match named {
+        Named::Call(call) if call.custom_pricing => (
+            call.provider.as_str(),
+            vec![(call.request_model.as_deref(), true)],
+        ),
+        Named::Call(call) => (
+            call.provider.as_str(),
+            vec![
+                (call.base_model.as_deref(), true),
+                (call.base_model.as_deref(), false),
+                (call.response_model.as_deref(), true),
+                (call.request_model.as_deref(), true),
+            ],
+        ),
+        Named::Model {
+            model, provider, ..
+        } => (provider.as_str(), vec![(Some(model.as_str()), true)]),
+    };
+    let names: Vec<(&str, Option<&str>)> = names
+        .into_iter()
+        .filter_map(|(name, under_call)| Some((name?, under_call.then_some(provider))))
+        .collect();
+    let candidate = |model: &str| -> Result<Candidate, Unpriced> {
+        Ok(Candidate {
+            model: model.into(),
+            provider: Provider::from_str(provider)
+                .map_err(|_| Unpriced::Refused(RustRefusal::Provider))?,
+        })
+    };
+    let catalog = names.iter().find_map(|(name, provider)| {
+        let ModelInfoLookup::Row { key, .. } = table.lookup(name, *provider) else {
+            return None;
+        };
+        let at = table.row_at(&key)?;
+        let row = table.find_lowered_row(&key, &at.provider)?;
+        ocr::lists_a_price(row.prices().flat()).then_some((*name, at))
+    });
+    let Some(named_model) = catalog
+        .as_ref()
+        .map(|(name, _)| *name)
+        .or_else(|| names.first().map(|(name, _)| *name))
+    else {
+        return Err(Unpriced::NoRow { tried: Vec::new() });
+    };
+    let named = candidate(named_model)?;
+    let rows = pricing_rows(table, catalog.map(|(_, at)| (named.clone(), at)), []);
+    let catalog_at = rows.resolve(&named);
+    let (rows, per_call_at) = match per_call {
+        Some(lower) => {
+            let (rows, at) = rows.with_per_call(PER_CALL_ROW, lower(provider));
+            (rows, Some(at))
+        }
+        None => (rows, None),
+    };
+    let layered = per_call_at.into_iter().chain(catalog_at).collect();
+    Ok((vec![named], rows, PriceSource::Layered { rows: layered }))
 }
 
 /// The candidates in Python's order, and each one the catalog resolved beside its row

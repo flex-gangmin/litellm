@@ -45,6 +45,7 @@ from litellm.litellm_core_utils.llm_cost_calc.pricing_bridge import (
     adjusted_cost,
     billed_token_rates,
     price,
+    price_ocr,
     priced_usage,
     web_search_use,
 )
@@ -380,13 +381,7 @@ def _transcription_duration_for_cost(completion_response: object) -> float:
     return measured_duration if measured_duration is not None and measured_duration > 0 else 0.0
 
 
-OCRPricingField = Literal["ocr_cost_per_page", "ocr_cost_per_credit", "annotation_cost_per_page"]
-
-
-class OCRPricing(TypedDict, total=False):
-    ocr_cost_per_page: ReadOnly[float | None]
-    ocr_cost_per_credit: ReadOnly[float | None]
-    annotation_cost_per_page: ReadOnly[float | None]
+_OCR_CALL_PRICE_FIELDS: Final = ("ocr_cost_per_page", "ocr_cost_per_credit", "annotation_cost_per_page")
 
 
 _WALL_CLOCK_PRICED_MODES: Final = frozenset({"audio_transcription", "chat", "completion", "embedding", "responses"})
@@ -491,7 +486,7 @@ def cost_per_token(
     response: object | None = None,
     ### REQUEST MODEL ###
     request_model: str | None = None,  # original request model for router detection
-    custom_model_info: OCRPricing | None = None,
+    custom_model_info: Mapping[str, object] | None = None,
     bedrock_model_info: ModelInfo | None = None,
     api_base: str | None = None,
     api_key: str | None = None,
@@ -745,11 +740,27 @@ def cost_per_token(
             response=cast(VectorStoreSearchResponse, response),
         )
     elif call_type == "ocr" or call_type == "aocr":
-        return ocr_cost(
-            model=model,
-            custom_llm_provider=custom_llm_provider,
-            response=response,
-            model_info=custom_model_info,
+        return (
+            rust_priced_ocr_cost(
+                response,
+                CallFacts(
+                    by="call",
+                    provider=custom_llm_provider or "",
+                    request_model=model,
+                    response_model=None,
+                    base_model=None,
+                    custom_pricing=custom_model_info is not None,
+                    deployment_id=None,
+                    region=None,
+                    invoked_model_id=None,
+                    provider_response_model=None,
+                    hidden_model=None,
+                ),
+                adjust=None,
+                row=custom_model_info,
+                litellm_logging_obj=None,
+            ),
+            0.0,
         )
     elif (
         call_type == "aretrieve_batch"
@@ -2313,6 +2324,33 @@ def completion_cost(
             explicit_pricing or custom_cost_per_token is not None or custom_cost_per_second is not None
         )
         custom_priced_request_model: Final = model if custom_pricing is True else None
+        if call_type in ("ocr", "aocr"):
+            ocr_provider: Final = _get_provider_for_cost_calc(
+                model, custom_llm_provider if isinstance(custom_llm_provider, str) else None
+            )
+            return rust_priced_ocr_cost(
+                completion_response,
+                CallFacts(
+                    by="call",
+                    provider=ocr_provider or "",
+                    request_model=model,
+                    response_model=_get_response_model(completion_response),
+                    base_model=priced_base_model,
+                    custom_pricing=custom_pricing is True,
+                    deployment_id=router_model_id,
+                    region=None,
+                    invoked_model_id=None,
+                    provider_response_model=None,
+                    hidden_model=None,
+                ),
+                adjust=AdjustFacts(
+                    provider=ocr_provider,
+                    model=custom_priced_request_model,
+                    region=region_name if isinstance(region_name, str) else None,
+                ),
+                row=_ocr_pricing_row(litellm_logging_obj, custom_pricing, router_model_id),
+                litellm_logging_obj=litellm_logging_obj,
+            )
         configured_cost_per_query: Final = (
             _configured_search_cost_per_query(litellm_logging_obj) if custom_pricing else None
         )
@@ -2780,7 +2818,6 @@ def completion_cost(
                     data_residency=data_residency,
                     vertex_location=vertex_location,
                     response=completion_response,
-                    custom_model_info=_ocr_model_info(litellm_logging_obj, custom_pricing, router_model_id),
                     bedrock_model_info=bedrock_model_info,
                     api_base=_request_api_base(litellm_logging_obj, response_api_base),
                     api_key=_request_api_key(litellm_logging_obj),
@@ -3122,33 +3159,60 @@ def _deployment_model_info(
     )
 
 
-def _ocr_model_info(
+def _ocr_pricing_row(
     litellm_logging_obj: LitellmLoggingObject | None,
     custom_pricing: bool | None,
     router_model_id: str | None,
-) -> OCRPricing | None:
+) -> Mapping[str, object] | None:
+    """The call's own OCR prices: each one set on the call's params over the deployment's row."""
     deployment_info: Final = _deployment_model_info(litellm_logging_obj, custom_pricing, router_model_id)
     litellm_params: Final = (
         litellm_logging_obj.litellm_params if custom_pricing and litellm_logging_obj is not None else None
     )
     if litellm_params is None:
         return deployment_info
-    return _layered_ocr_pricing(litellm_params, deployment_info)
+    call_prices: Final = {
+        field: price for field in _OCR_CALL_PRICE_FIELDS if isinstance(price := litellm_params.get(field), int | float)
+    }
+    return MappingProxyType({**(deployment_info or {}), **call_prices})
 
 
-def _first_ocr_price(field: OCRPricingField, *sources: Mapping[str, object] | None) -> float | None:
-    return next(
-        (price for source in sources if source is not None and isinstance(price := source.get(field), int | float)),
-        None,
+def rust_priced_ocr_cost(
+    response: object | None,
+    named: CallFacts,
+    adjust: AdjustFacts | None,
+    row: Mapping[str, object] | None,
+    litellm_logging_obj: LitellmLoggingObject | None,
+) -> float:
+    """An OCR call's cost, priced in Rust from its pages, annotated pages or credits."""
+    from litellm.llms.base_llm.ocr.transformation import OCRResponse
+
+    if not isinstance(response, OCRResponse):
+        raise ValueError(f"response must be of type OCRResponse got type={type(response)}")
+    usage_info: Final = response.usage_info
+    if usage_info is None:
+        raise ValueError("OCR response usage_info is None")
+    receipt: Final = price_ocr(
+        named,
+        pages=usage_info.pages_processed,
+        annotation_pages=usage_info.pages_processed_annotation or 0,
+        credits=usage_info.credits,
+        adjust=adjust,
+        row=row,
     )
-
-
-def _layered_ocr_pricing(*sources: Mapping[str, object] | None) -> OCRPricing:
-    return OCRPricing(
-        ocr_cost_per_page=_first_ocr_price("ocr_cost_per_page", *sources),
-        ocr_cost_per_credit=_first_ocr_price("ocr_cost_per_credit", *sources),
-        annotation_cost_per_page=_first_ocr_price("annotation_cost_per_page", *sources),
-    )
+    if receipt is None:
+        raise ValueError("OCR response pages_processed is None")
+    if receipt.defaulted_to_zero:
+        verbose_logger.warning(
+            "OCR cost: model=%s custom_llm_provider=%s reported pages_processed=%s and credits=%s, but no price "
+            "configured for them; returning 0.0 cost.",
+            named["request_model"],
+            named["provider"],
+            usage_info.pages_processed,
+            usage_info.credits,
+        )
+    store_receipt_breakdown(litellm_logging_obj, receipt, None, None, None)
+    return receipt.total
 
 
 def _cost_map_model_info(
@@ -3270,88 +3334,6 @@ def pricing_entry_for_cost_calc(
     return resolved["key"], declared_cost_map_pricing(resolved["key"], model or resolved["key"], custom_llm_provider)
 
 
-def ocr_cost(
-    model: str,
-    custom_llm_provider: str | None,
-    response: object | None = None,
-    model_info: OCRPricing | None = None,
-) -> tuple[float, float]:
-    """
-    Args:
-        model: str - model name
-        custom_llm_provider: Optional[str] - custom LLM provider
-        response: Optional[Any] - response object
-        model_info: Optional[OCRPricing] - deployment-specific OCR pricing; each rate it sets
-            overrides the model cost map's, the rest fall back to the map
-
-    Returns:
-        Tuple[float, float]: cost of OCR processing
-
-        (Parent function requires a tuple, so we return a tuple. Cost is only in the first element.)
-    """
-    from litellm.llms.base_llm.ocr.transformation import OCRResponse
-
-    #########################################################
-    # validate it's an OCR response
-    #########################################################
-    if response is None or not isinstance(response, OCRResponse):
-        raise ValueError(f"response must be of type OCRResponse got type={type(response)}")
-
-    if response.usage_info is None:
-        raise ValueError("OCR response usage_info is None")
-
-    credits: Final = getattr(response.usage_info, "credits", None)
-    pricing: Final = _layered_ocr_pricing(model_info, _cost_map_model_info(model, custom_llm_provider))
-
-    cost_per_credit: Final = pricing.get("ocr_cost_per_credit")
-    if credits is not None and cost_per_credit is not None:
-        return cost_per_credit * credits, 0.0
-
-    ocr_cost_per_page: Final = pricing.get("ocr_cost_per_page")
-    annotation_cost_per_page: Final = pricing.get("annotation_cost_per_page")
-    annotation_rate: Final = annotation_cost_per_page if annotation_cost_per_page is not None else ocr_cost_per_page
-
-    pages_processed: Final = response.usage_info.pages_processed
-    annotation_pages: Final = response.usage_info.pages_processed_annotation or 0
-    has_billable_annotation_pages: Final = annotation_rate is not None and annotation_pages > 0
-
-    if pages_processed is None and not has_billable_annotation_pages:
-        if cost_per_credit is not None or ocr_cost_per_page is None:
-            # Surface missing usage data instead of silently under-reporting
-            # cost. The previous behavior raised ValueError; we now return 0.0
-            # for credit-priced or unpriced models, so log a warning to keep
-            # the regression visible to operators.
-            verbose_logger.warning(
-                "OCR cost: model=%s custom_llm_provider=%s response.usage_info."
-                "pages_processed is None and credits=%s; returning 0.0 cost.",
-                model,
-                custom_llm_provider,
-                credits,
-            )
-            return 0.0, 0.0
-        raise ValueError("OCR response pages_processed is None")
-
-    if ocr_cost_per_page is None and not has_billable_annotation_pages:
-        # No per-page pricing configured. Either the model is on credit-based
-        # pricing (and credits weren't returned, so the credit branch above did
-        # not match) or the model has no OCR pricing entry at all. Surface a
-        # warning so that missing pricing entries are visible rather than
-        # silently producing zero cost for billable usage.
-        verbose_logger.warning(
-            "OCR cost: model=%s custom_llm_provider=%s reported "
-            "pages_processed=%s but no ocr_cost_per_page is configured; "
-            "returning 0.0 cost.",
-            model,
-            custom_llm_provider,
-            pages_processed,
-        )
-        return 0.0, 0.0
-
-    ocr_pages_cost: Final = (ocr_cost_per_page or 0.0) * (pages_processed or 0)
-    annotation_pages_cost: Final = (annotation_rate or 0.0) * annotation_pages
-    return ocr_pages_cost + annotation_pages_cost, 0.0
-
-
 _OCR_BATCH_PAGE_RATE_KEYS: Final = ("ocr_cost_per_page_batches", "ocr_cost_per_page")
 _OCR_BATCH_ANNOTATION_RATE_KEYS: Final = ("annotation_cost_per_page_batches", "annotation_cost_per_page")
 
@@ -3372,7 +3354,7 @@ def ocr_batch_cost(
     cost map otherwise, so a deployment overriding one family keeps the model's
     published rate for the other, and the cost map is only consulted for a family
     the deployment leaves out. Returns ``(prompt_cost, completion_cost)`` with the
-    whole cost in the first slot, like ``ocr_cost``.
+    whole cost in the first slot, like ``cost_per_token``.
     """
     pages_processed: Final = usage_info.pages_processed or 0
     annotation_pages: Final = usage_info.pages_processed_annotation or 0

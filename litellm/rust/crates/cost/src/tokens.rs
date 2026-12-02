@@ -40,7 +40,9 @@ pub(crate) fn price<S: RowSource>(source: &S, query: &TokensQuery<'_>) -> PriceO
     };
     match &header.source {
         PriceSource::FlatPerToken(rates) => custom::price(source, query, rates),
-        PriceSource::PerSecond { .. } => Unpriced::NotPorted(Kind::Tokens).into(),
+        PriceSource::PerSecond { .. } | PriceSource::Layered { .. } => {
+            Unpriced::NotPorted(Kind::Tokens).into()
+        }
         PriceSource::Row {
             row: at,
             breakdown_by_name,
@@ -165,7 +167,7 @@ fn quote_of<'a>(row: &'a impl LoweredRow, call: &CallContext, prompt_tokens: u64
 }
 
 /// Applies the discount and margin the query asks for and settles the total
-fn apply_adjustments<S: RowSource>(
+pub(crate) fn apply_adjustments<S: RowSource>(
     source: &S,
     header: &Header,
     candidate: &Candidate,

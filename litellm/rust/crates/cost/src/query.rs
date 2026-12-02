@@ -41,6 +41,18 @@ pub enum CallKind {
         requested_model: Option<Box<str>>,
         usage: TokenUsage,
     },
+    /// An OCR call billed by the pages it processed and annotated, or by the credits its provider charged
+    Ocr {
+        /// `usage_info.pages_processed`, `None` when the response reported none
+        #[cfg_attr(feature = "serde", serde(default))]
+        pages: Option<u64>,
+        /// `usage_info.pages_processed_annotation`
+        #[cfg_attr(feature = "serde", serde(default))]
+        annotation_pages: u64,
+        /// `usage_info.credits`, `None` when the response reported none
+        #[cfg_attr(feature = "serde", serde(default))]
+        credits: Option<f64>,
+    },
 }
 
 /// What every kind carries
@@ -104,6 +116,9 @@ pub enum PriceSource {
     FlatPerToken(FlatRates),
     /// `custom_cost_per_second`
     PerSecond { rate: UnitPrice },
+    /// Rows read one meter at a time: each meter's rate comes from the first row that prices it, as `ocr_cost` reads
+    /// the call's own prices before the catalog row's
+    Layered { rows: Vec<RowRef> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
