@@ -141,7 +141,9 @@ pub use crate::{
     },
     call::RouterResponse,
     config::{Op, RouterConfig, RouterDynamicConfig},
-    error::{AttemptError, ConfigError, Error, FailureKind, RaisedAt, RaisedBy, Refused},
+    error::{
+        AttemptError, BilledResponse, ConfigError, Error, FailureKind, RaisedAt, RaisedBy, Refused,
+    },
     health::{Clock, Health, Outcome, SystemClock},
     host::{
         Attempt, AttemptFailure, Blocked, BuildPath, Built, CallError, CallbackFiltered,
