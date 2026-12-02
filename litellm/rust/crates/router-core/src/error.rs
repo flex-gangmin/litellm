@@ -472,6 +472,10 @@ pub struct AttemptError {
     /// does not run for a sync call, and returns at once for a batch retrieve.
     pub uncounted_request: bool,
     pub billed_response_tokens: u32,
+    /// The attempt failed before its request reached the provider (a host's own pre-call check
+    /// refused it, or it failed while being prepared), so it used none of the deployment's
+    /// request windows.
+    pub unsent: bool,
 }
 
 impl AttemptError {
@@ -493,6 +497,7 @@ impl AttemptError {
             status_absent: false,
             uncounted_request: false,
             billed_response_tokens: 0,
+            unsent: false,
         }
     }
 
