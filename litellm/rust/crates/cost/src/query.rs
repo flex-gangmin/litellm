@@ -9,7 +9,7 @@ use std::time::Duration;
 use crate::call::{InferenceGeo, Speed};
 use crate::money::UnitPrice;
 use crate::price::{
-    CacheReadMode, CacheTtl, InputUnit, Meter, OutputUnit, Residency, SearchContextSize,
+    CacheReadMode, CacheTtl, Channel, InputUnit, Meter, OutputUnit, Residency, SearchContextSize,
     ServiceTier, TokenKind,
 };
 use crate::priced::Quantity;
@@ -52,6 +52,9 @@ pub enum CallKind {
         /// `usage_info.credits`, `None` when the response reported none
         #[cfg_attr(feature = "serde", serde(default))]
         credits: Option<f64>,
+        /// `Batch` for a line of a batch output file
+        #[cfg_attr(feature = "serde", serde(default))]
+        channel: Channel,
     },
 }
 

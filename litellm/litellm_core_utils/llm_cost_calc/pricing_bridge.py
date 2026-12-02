@@ -83,6 +83,7 @@ class _OcrDocument(TypedDict):
     pages: ReadOnly[int | None]
     annotation_pages: ReadOnly[int]
     credits: ReadOnly[float | None]
+    channel: ReadOnly[Literal["online", "batch"]]
     at: ReadOnly[str]
     adjust: ReadOnly[AdjustFacts | None]
 
@@ -153,18 +154,21 @@ def price_ocr(
     pages: int | None,
     annotation_pages: int,
     credits: float | None,
+    channel: Literal["online", "batch"],
     adjust: AdjustFacts | None,
     row: Mapping[str, object] | None = None,
     current_time: datetime | None = None,
 ) -> RustReceipt | None:
-    """An OCR call priced by its pages, annotated pages or credits. ``row`` is the call's own OCR prices, each of
-    which overrides the catalog row's. ``None`` when the row prices pages but the response reported none."""
+    """An OCR call priced by its pages, annotated pages or credits, a batch output line at its ``_batches`` rates.
+    ``row`` is the call's own OCR prices, each of which overrides the catalog row's. ``None`` when the row prices pages
+    but the response reported none."""
     document: Final = _OcrDocument(
         named=named,
         kind="ocr",
         pages=pages,
         annotation_pages=annotation_pages,
         credits=credits,
+        channel=channel,
         at=_billed_at(current_time),
         adjust=adjust,
     )

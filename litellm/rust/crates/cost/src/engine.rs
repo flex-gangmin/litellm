@@ -24,6 +24,7 @@ pub fn price(source: &impl RowSource, query: &PriceQuery) -> PriceOutcome {
             pages,
             annotation_pages,
             credits,
+            channel,
         } => ocr::price(
             source,
             &query.header,
@@ -31,6 +32,7 @@ pub fn price(source: &impl RowSource, query: &PriceQuery) -> PriceOutcome {
                 pages: *pages,
                 annotation_pages: *annotation_pages,
                 credits: *credits,
+                channel: *channel,
             },
         ),
     }

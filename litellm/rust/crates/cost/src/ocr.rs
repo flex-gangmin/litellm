@@ -1,12 +1,14 @@
 //! The `ocr` kind: an OCR call billed by the pages it processed and annotated, or by the credits its provider charged,
-//! a port of `ocr_cost` (`cost_calculator.py`). Each rate comes from the first row of the `Layered` source that prices
-//! it, so a call's own price overrides the catalog row one rate at a time. A rate the call needs and no row prices bills
+//! a port of `ocr_cost` and, for a line of a batch output file, `ocr_batch_cost` (`cost_calculator.py`). Each rate comes
+//! from the first row of the `Layered` source that prices it on the call's channel or online, at the first of those the
+//! row lists. So a call's own price overrides the catalog row one rate at a time, and a batch line reads its row's
+//! `_batches` price, else that row's online one, never another row's. A rate the call needs and no row prices bills
 //! 0.0 and is listed in `defaulted_to_zero`, as Python returns 0.0 with a warning, except a page price with no page
 //! count, where Python raises
 
 use crate::adjust::{Discount, Margin};
 use crate::money::{UnitPrice, Usd};
-use crate::price::{InputUnit, Meter, Price, Prices, When};
+use crate::price::{Channel, InputUnit, Meter, Price, Prices, When};
 use crate::priced::{Line, Quantity, Side};
 use crate::query::{Header, Kind, PriceSource};
 use crate::receipt::{Breakdown, PriceOutcome, Receipt, Unpriced};
@@ -17,18 +19,31 @@ const PAGE: Meter = Meter::Input(InputUnit::OcrPage);
 const ANNOTATION_PAGE: Meter = Meter::Input(InputUnit::AnnotationPage);
 const CREDIT: Meter = Meter::Input(InputUnit::OcrCredit);
 
-/// What an OCR response reported in its `usage_info`
+/// What an OCR response reported in its `usage_info`, and the channel it was served through
 pub(crate) struct OcrUsed {
     pub pages: Option<u64>,
     pub annotation_pages: u64,
     pub credits: Option<f64>,
+    pub channel: Channel,
 }
 
-/// Whether `prices` lists any OCR price, which decides whether a catalog row can price an OCR call
-pub(crate) fn lists_a_price(prices: &Prices) -> bool {
-    [PAGE, ANNOTATION_PAGE, CREDIT]
-        .into_iter()
-        .any(|meter| rate_in(prices, meter).is_some())
+/// The channels whose prices a call on `channel` reads, in order: its own, then the online one
+fn read_order(channel: Channel) -> &'static [Channel] {
+    match channel {
+        Channel::Online => &[Channel::Online],
+        Channel::Batch => &[Channel::Batch, Channel::Online],
+        Channel::Decisions => &[Channel::Decisions, Channel::Online],
+    }
+}
+
+/// Whether `prices` lists an OCR price a call on `channel` reads, which decides whether a catalog row can price it
+pub(crate) fn lists_a_price(prices: &Prices, channel: Channel) -> bool {
+    let channels = read_order(channel);
+    prices.iter().any(|(price, _)| {
+        [PAGE, ANNOTATION_PAGE, CREDIT].contains(&price.meter)
+            && price.when == When::default()
+            && channels.contains(&price.channel)
+    })
 }
 
 pub(crate) fn price<S: RowSource>(source: &S, header: &Header, used: &OcrUsed) -> PriceOutcome {
@@ -39,10 +54,19 @@ pub(crate) fn price<S: RowSource>(source: &S, header: &Header, used: &OcrUsed) -
         .iter()
         .filter_map(|at| Some((at, source.row(at)?)))
         .collect();
+    let channels = read_order(used.channel);
     let rate = |meter: Meter| {
         rows.iter().find_map(|(at, row)| {
-            Some(((*at).clone(), rate_in(row.prices().flat(), meter.clone())?))
+            let prices = row.prices().flat();
+            let rate = channels
+                .iter()
+                .find_map(|channel| rate_in(prices, meter.clone(), *channel))?;
+            Some(((*at).clone(), rate))
         })
+    };
+    let pages = match used.channel {
+        Channel::Online => used.pages,
+        Channel::Batch | Channel::Decisions => Some(used.pages.unwrap_or(0)),
     };
     let credit = rate(CREDIT);
     let page = rate(PAGE);
@@ -53,11 +77,11 @@ pub(crate) fn price<S: RowSource>(source: &S, header: &Header, used: &OcrUsed) -
         }
         (_, credit) => {
             let billable_annotation = annotation.is_some() && used.annotation_pages > 0;
-            match (used.pages, &page) {
+            match (pages, &page) {
                 (None, Some(_)) if !billable_annotation && credit.is_none() => {
                     return Unpriced::MissingUsage { meter: PAGE }.into();
                 }
-                (None, _) | (_, None) if !billable_annotation => Billed::zero(PAGE),
+                (None, _) | (_, None) if !billable_annotation => Billed::zero(PAGE, pages),
                 (pages, _) => {
                     let pages_line = page.as_ref().map(|(at, rate)| {
                         (
@@ -115,9 +139,13 @@ pub(crate) fn price<S: RowSource>(source: &S, header: &Header, used: &OcrUsed) -
     apply_adjustments(source, header, candidate, receipt).into()
 }
 
-/// The online price of `meter` at the base band, the plain key Python reads
-fn rate_in(prices: &Prices, meter: Meter) -> Option<UnitPrice> {
-    prices.get(&Price::online(meter, When::default()))
+/// The price of `meter` on `channel` at the base band, the plain or `_batches` key Python reads
+fn rate_in(prices: &Prices, meter: Meter, channel: Channel) -> Option<UnitPrice> {
+    prices.get(&Price {
+        meter,
+        channel,
+        when: When::default(),
+    })
 }
 
 fn line((meter, quantity, unit_price): (Meter, Quantity, UnitPrice)) -> Line {
@@ -147,12 +175,12 @@ impl Billed {
         }
     }
 
-    /// Nothing billed for `meter`, which the call used but no row prices
-    fn zero(meter: Meter) -> Self {
+    /// Nothing billed, since no row prices `meter`. It is listed as defaulted unless the call reported none of it
+    fn zero(meter: Meter, used: Option<u64>) -> Self {
         Self {
             row: None,
             lines: Vec::new(),
-            defaulted_to_zero: vec![meter],
+            defaulted_to_zero: (used != Some(0)).then_some(meter).into_iter().collect(),
         }
     }
 }
