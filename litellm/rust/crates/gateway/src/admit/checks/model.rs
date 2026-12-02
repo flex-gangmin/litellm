@@ -8,6 +8,7 @@ use axum::http::Uri;
 use litellm_config::{LitellmParams, Model, Spelled};
 use litellm_core_utils::get_llm_provider_logic::LlmProviders;
 use litellm_inference::provider::resolve_llm_provider;
+use litellm_llms::base_llm::messages::cache_points::CachePoints;
 use litellm_model_catalog::Catalog;
 use litellm_router_core::{Reached, registry::DeploymentFilter};
 use serde_json::{Map, Value};
@@ -230,6 +231,7 @@ fn params(params: &LitellmParams) -> Vec<Box<str>> {
         drop_params: _,
         aws_bedrock_project_id: _,
         claude_platform: _,
+        cache_control_injection_points,
         api_key,
         api_base,
         timeout,
@@ -262,6 +264,10 @@ fn params(params: &LitellmParams) -> Vec<Box<str>> {
         (
             "request_timeout",
             is_no_seconds(extra.get("request_timeout")),
+        ),
+        (
+            "cache_control_injection_points",
+            CachePoints::from_setting(cache_control_injection_points.as_ref()).is_err(),
         ),
     ]
     .into_iter()
@@ -512,8 +518,8 @@ mod tests {
     #[rstest]
     #[case::a_typed_param("      max_retries: 2\n", "model_list.litellm_params.max_retries")]
     #[case::a_param_the_router_does_not_read(
-        "      cache_control_injection_points: [{location: message, role: system}]\n",
-        "model_list.litellm_params.cache_control_injection_points"
+        "      mock_response: hello\n",
+        "model_list.litellm_params.mock_response"
     )]
     #[case::an_api_base_without_a_scheme(
         "      api_base: api.anthropic.com\n",

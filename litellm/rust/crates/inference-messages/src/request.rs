@@ -30,6 +30,7 @@ use litellm_host::interceptors::{Interceptors, ProviderIdentity, RequestContext,
 use litellm_http::request::without_headers;
 use litellm_inference::context::CallContext;
 use litellm_llms::anthropic::messages::transformation::is_claude_model;
+use litellm_llms::base_llm::messages::cache_points;
 use litellm_llms::base_llm::{
     auth::{
         AuthScheme, AzureAdTokenHosts, Headers, LoggedIn, ValidatedEnvironment, prepare_auth,
@@ -349,8 +350,12 @@ struct TransformInputs<'a> {
 type RequestTransform = fn(MessagesRequest, &TransformInputs<'_>) -> Result<MessagesRequest, Error>;
 
 /// The edits a request takes before it is logged, in Python's handler order.
-const REQUEST_TRANSFORMS: [RequestTransform; 3] =
-    [normalize, drop_top_level_params, gate_optional_params];
+const REQUEST_TRANSFORMS: [RequestTransform; 4] = [
+    normalize,
+    inject_cache_points,
+    drop_top_level_params,
+    gate_optional_params,
+];
 
 fn apply_request_transforms(
     request: MessagesRequest,
@@ -369,6 +374,16 @@ fn normalize(
         .provider
         .config()
         .shape_request(request, inputs.call_config.settings.shape_options())?)
+}
+
+fn inject_cache_points(
+    request: MessagesRequest,
+    inputs: &TransformInputs<'_>,
+) -> Result<MessagesRequest, Error> {
+    Ok(cache_points::inject(
+        request,
+        &inputs.call_config.cache_points,
+    ))
 }
 
 fn drop_top_level_params(

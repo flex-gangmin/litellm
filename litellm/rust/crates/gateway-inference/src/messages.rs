@@ -6,6 +6,7 @@ use axum::{Json, body::Bytes, http::HeaderMap, response::Response};
 use futures_util::StreamExt;
 use litellm_cache_response::CachePolicy;
 use litellm_config::Spelled;
+use litellm_core_utils::decline::Decline;
 use litellm_framer::sse;
 use litellm_host::call::CallOutput;
 use litellm_host_http::Sse;
@@ -14,6 +15,7 @@ use litellm_inference_messages::{
     messages_body, route::Messages,
 };
 use litellm_llms::anthropic::model_capabilities::messages_route_capabilities;
+use litellm_llms::base_llm::messages::cache_points::CachePoints;
 use litellm_llms::vertex_ai::common_utils::supported_regions;
 use litellm_llms_types::formats::chat_completions::ChatCompletionsUsage;
 use litellm_llms_types::formats::messages::{
@@ -182,11 +184,12 @@ impl<H: Host> RouteAttempt for MessagesAttempt<'_, H> {
     async fn run(&self, attempt: &Attempt) -> Result<Self::Output, Error> {
         let deployment = &attempt.deployment;
         let cost_map = self.gateway.cost_map();
-        let mut call_config = call_config(
+        let mut call_config = deployment_call_config(
             deployment,
             cost_map.catalog(),
             &self.gateway.messages_settings,
-        );
+        )
+        .map_err(litellm_inference::Error::Declined)?;
         call_config.settings.pricing = pricing::priced_as(
             deployment,
             cost_map.catalog(),
@@ -253,19 +256,15 @@ fn is_set(flag: Option<&Spelled<bool>>) -> bool {
     }
 }
 
-/// How the messages route shapes a call to `deployment`: the `configured` settings under its own
-/// `drop_params` and `additional_drop_params`, the capabilities `catalog` and its `model_info`
-/// declare, and for Claude on Vertex AI the model's `supported_regions`, which route the call as
-/// they route it in Python.
-fn call_config(
+fn deployment_call_config(
     deployment: &Deployment,
     catalog: &Catalog,
     configured: &MessagesSettings,
-) -> MessagesCallConfig {
+) -> Result<MessagesCallConfig, Decline> {
     let params = &deployment.params;
     let drop_params = configured.global_drop_params || is_set(params.drop_params.as_ref());
     let base_model = params.extra.get("base_model").and_then(Value::as_str);
-    MessagesCallConfig {
+    Ok(MessagesCallConfig {
         settings: MessagesSettings {
             drop_params,
             drops_unsupported_params: drop_params,
@@ -290,26 +289,25 @@ fn call_config(
                     .and_then(Value::as_bool)
             },
         ),
+        cache_points: CachePoints::from_setting(params.cache_control_injection_points.as_ref())?,
         vertex: match deployment.provider() {
             VERTEX_AI => VertexShaping {
                 supported_regions: supported_regions(catalog, &params.model),
             },
             _ => VertexShaping::default(),
         },
-    }
+    })
 }
 
 fn project(
     deployment: &Deployment,
-    deployment_call_config: MessagesCallConfig,
+    deployment_config: MessagesCallConfig,
     body: Map<String, Value>,
     headers: &HeaderMap,
     max_base64_length: usize,
 ) -> Result<MessagesCall, Error> {
-    let call_config = with_header_stream_cost(
-        with_request_settings(deployment_call_config, &body),
-        headers,
-    );
+    let call_config =
+        with_header_stream_cost(with_request_settings(deployment_config, &body), headers);
     let tools = merged_tools(deployment, body.get(TOOLS)).map(|tools| (TOOLS.to_owned(), tools));
     let params = &deployment.params;
     let client_params = body
@@ -340,7 +338,7 @@ fn project(
         extra_headers: None,
         provider_specific_header: anthropic_api_headers(headers),
         timeout: None,
-        call_config,
+        call_config: call_config,
     })
 }
 
@@ -525,7 +523,7 @@ mod tests {
     use super::*;
     use crate::test_support::deployment;
 
-    fn deployment_call_config(global: bool, drop_params: bool) -> MessagesCallConfig {
+    fn test_call_config(global: bool, drop_params: bool) -> MessagesCallConfig {
         MessagesCallConfig {
             settings: MessagesSettings {
                 global_drop_params: global,
@@ -558,7 +556,7 @@ mod tests {
         #[case] expected: bool,
     ) {
         let settings = with_request_settings(
-            deployment_call_config(global, deployment),
+            test_call_config(global, deployment),
             body.as_object().unwrap(),
         )
         .settings;
@@ -581,11 +579,9 @@ mod tests {
         #[case] body: Value,
         #[case] expected: &[&str],
     ) {
-        let settings = with_request_settings(
-            deployment_call_config(false, false),
-            body.as_object().unwrap(),
-        )
-        .settings;
+        let settings =
+            with_request_settings(test_call_config(false, false), body.as_object().unwrap())
+                .settings;
 
         assert_eq!(settings.additional_drop_params, expected);
     }
@@ -641,7 +637,9 @@ mod tests {
             ..MessagesSettings::default()
         };
 
-        let settings = call_config(&deployment, &catalog(), &configured).settings;
+        let settings = deployment_call_config(&deployment, &catalog(), &configured)
+            .unwrap()
+            .settings;
 
         assert_eq!(
             (settings.drop_params, settings.drops_unsupported_params),
@@ -657,7 +655,9 @@ mod tests {
         let deployment = deployment(json!({"model": "anthropic/claude-unlisted-9"}), model_info);
 
         let capabilities =
-            call_config(&deployment, &catalog(), &MessagesSettings::default()).capabilities;
+            deployment_call_config(&deployment, &catalog(), &MessagesSettings::default())
+                .unwrap()
+                .capabilities;
 
         assert_eq!(capabilities.supports_reasoning, expected);
     }
@@ -675,7 +675,9 @@ mod tests {
             ..MessagesSettings::default()
         };
 
-        let settings = call_config(&deployment, &catalog(), &configured).settings;
+        let settings = deployment_call_config(&deployment, &catalog(), &configured)
+            .unwrap()
+            .settings;
 
         assert_eq!(
             (
@@ -700,7 +702,10 @@ mod tests {
             json!({}),
         );
 
-        let settings = call_config(&deployment, &catalog(), &MessagesSettings::default()).settings;
+        let settings =
+            deployment_call_config(&deployment, &catalog(), &MessagesSettings::default())
+                .unwrap()
+                .settings;
 
         assert_eq!(settings.additional_drop_params, expected);
     }

@@ -454,7 +454,7 @@ pub struct MessagesOptionalParams {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compaction: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cache_control: Option<Value>,
+    pub cache_control: Option<Recognized<CacheControl>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub safeguards: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,0 +1,1880 @@
+{
+  "cases": [
+    {
+      "name": "first_turn_text_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "be terse",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "be terse",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "continued_turn",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "be terse",
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          },
+          {
+            "role": "assistant",
+            "content": "hello"
+          },
+          {
+            "role": "user",
+            "content": "more"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "be terse",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "hello"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "more",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "block_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "text",
+            "text": "b"
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi"
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "text",
+            "text": "b",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty_block_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": [],
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ]
+      },
+      "sent": {
+        "system": [],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "caller_marked_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": [
+          {
+            "type": "text",
+            "text": "a",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "type": "text",
+            "text": "b"
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "hi"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "a",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "type": "text",
+            "text": "b"
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "caller_marked_first_block_of_last_message",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "y"
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "x",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "y"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "null_mark_is_no_mark",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": null
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "four_caller_marks",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "3",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "4",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": "q"
+          }
+        ]
+      },
+      "sent": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "3",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "4",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "three_caller_marks_leave_one_slot",
+      "points": [
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        },
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "3",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": "q"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "3",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "three_marked_tools_leave_one_slot",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "tools": [
+          {
+            "name": "a",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "name": "b",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "name": "c",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "q"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "tools": [
+          {
+            "name": "a",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "name": "b",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          },
+          {
+            "name": "c",
+            "input_schema": {
+              "type": "object"
+            },
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "marked_server_tool_takes_a_slot",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "tools": [
+          {
+            "type": "tool_search_tool_regex_20251119",
+            "name": "tool_search_tool_regex",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": "ok"
+          },
+          {
+            "role": "user",
+            "content": "q"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "tools": [
+          {
+            "type": "tool_search_tool_regex_20251119",
+            "name": "tool_search_tool_regex",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              },
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "ok"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "automatic_caching_takes_a_slot",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        },
+        {
+          "location": "message",
+          "role": "user"
+        }
+      ],
+      "request": {
+        "system": "s",
+        "cache_control": {
+          "type": "ephemeral"
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          },
+          {
+            "role": "assistant",
+            "content": "2"
+          },
+          {
+            "role": "user",
+            "content": "3"
+          },
+          {
+            "role": "assistant",
+            "content": "4"
+          },
+          {
+            "role": "user",
+            "content": "5"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "cache_control": {
+          "type": "ephemeral"
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "5",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "thinking_is_never_marked",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "q"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "answer"
+              },
+              {
+                "type": "thinking",
+                "thinking": "hm",
+                "signature": "s"
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "answer",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              },
+              {
+                "type": "thinking",
+                "thinking": "hm",
+                "signature": "s"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "only_thinking_is_left_unmarked",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "q"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "redacted_thinking",
+                "data": "x"
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "redacted_thinking",
+                "data": "x"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "tool_result_is_marked",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "q"
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "t1",
+                "name": "f",
+                "input": {}
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "t1",
+                "content": "ok"
+              }
+            ]
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "q"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "t1",
+                "name": "f",
+                "input": {}
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "t1",
+                "content": "ok",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty_content_list",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": []
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "role_points_stop_at_the_limit",
+      "points": [
+        {
+          "location": "message",
+          "role": "user"
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          },
+          {
+            "role": "assistant",
+            "content": "2"
+          },
+          {
+            "role": "user",
+            "content": "3"
+          },
+          {
+            "role": "assistant",
+            "content": "4"
+          },
+          {
+            "role": "user",
+            "content": "5"
+          },
+          {
+            "role": "assistant",
+            "content": "6"
+          },
+          {
+            "role": "user",
+            "content": "7"
+          },
+          {
+            "role": "assistant",
+            "content": "8"
+          },
+          {
+            "role": "user",
+            "content": "9"
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "3",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "4"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "5",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "6"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "7",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "8"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "9"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "index_wins_over_role",
+      "points": [
+        {
+          "location": "message",
+          "index": 1,
+          "role": "user"
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          },
+          {
+            "role": "assistant",
+            "content": "2"
+          },
+          {
+            "role": "user",
+            "content": "3"
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "2",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "index_out_of_range",
+      "points": [
+        {
+          "location": "message",
+          "index": 5
+        },
+        {
+          "location": "message",
+          "index": -4
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          },
+          {
+            "role": "assistant",
+            "content": "2"
+          },
+          {
+            "role": "user",
+            "content": "3"
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "2"
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "3"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "system_role_ignores_its_index",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "index": 0
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "first_system_point_wins",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        },
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "5m"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_control_is_ephemeral",
+      "points": [
+        {
+          "location": "message",
+          "role": "system"
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {}
+        }
+      ],
+      "request": {
+        "system": "s",
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "s",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "earlier_point_wins_a_message",
+      "points": [
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          }
+        ]
+      },
+      "sent": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "1h"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "empty_text_system",
+      "points": [
+        {
+          "location": "message",
+          "role": "system",
+          "control": {
+            "type": "ephemeral",
+            "ttl": "1h"
+          }
+        },
+        {
+          "location": "message",
+          "index": -1,
+          "control": {
+            "type": "ephemeral",
+            "ttl": "5m"
+          }
+        }
+      ],
+      "request": {
+        "system": "",
+        "messages": [
+          {
+            "role": "user",
+            "content": "1"
+          }
+        ]
+      },
+      "sent": {
+        "system": [
+          {
+            "type": "text",
+            "text": "",
+            "cache_control": {
+              "type": "ephemeral",
+              "ttl": "1h"
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "1",
+                "cache_control": {
+                  "type": "ephemeral",
+                  "ttl": "5m"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

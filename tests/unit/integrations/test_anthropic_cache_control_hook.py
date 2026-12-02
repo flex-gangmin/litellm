@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import pathlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import Final, cast
 from unittest.mock import MagicMock, patch
@@ -13,7 +13,8 @@ import pytest
 import respx
 from httpx import Response
 from openai.types.chat import ChatCompletionMessage
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, TypeAdapter
+from typing_extensions import ReadOnly, TypedDict
 
 import litellm
 from litellm import Router
@@ -5906,3 +5907,43 @@ def test_cache_control_as_prompt_cache_breakpoints_leaves_unmarked_parts_with_no
         unmarked_part,
         {"type": "text", "text": "Stable prefix", "prompt_cache_breakpoint": {"mode": "explicit"}},
     ]
+
+
+_SHARED_POINT_CASES_PATH: Final = (
+    pathlib.Path(__file__).parents[3] / "litellm/rust/crates/llms/tests/fixtures/messages_cache_points.json"
+)
+
+
+class _SharedPointCase(TypedDict):
+    name: ReadOnly[str]
+    points: ReadOnly[Sequence[Mapping[str, object]]]
+    request: ReadOnly[Mapping[str, object]]
+    sent: ReadOnly[Mapping[str, object]]
+
+
+class _SharedPointCases(TypedDict):
+    cases: ReadOnly[tuple[_SharedPointCase, ...]]
+
+
+SHARED_POINT_CASES: Final = TypeAdapter(_SharedPointCases).validate_json(_SHARED_POINT_CASES_PATH.read_text())
+
+
+@pytest.mark.parametrize("case", [pytest.param(case, id=case["name"]) for case in SHARED_POINT_CASES["cases"]])
+def test_messages_points_match_the_rust_route(case: _SharedPointCase) -> None:
+    """The cases `litellm/rust/crates/llms/src/base_llm/messages/cache_points.rs` reads from the same file."""
+    body: Final = copy.deepcopy(dict(case["request"]))
+    kwargs: Final[dict[str, object]] = {
+        "cache_control_injection_points": copy.deepcopy(list(case["points"])),
+        **({"cache_control": body["cache_control"]} if "cache_control" in body else {}),
+    }
+
+    messages, system = AnthropicCacheControlHook.maybe_inject_cache_control(
+        cast(list[dict], body["messages"]),
+        cast(str | list | None, body.get("system")),
+        kwargs,
+        model="claude-sonnet-5-5",
+        custom_llm_provider="anthropic",
+        tools=cast(list[object] | None, body.get("tools")),
+    )
+
+    assert {**body, "messages": messages, **({} if system is None else {"system": system})} == case["sent"]
