@@ -3,6 +3,7 @@
 //! never 0.0
 
 use crate::adjust::{Discount, Margin};
+use crate::candidates::RustRefusal;
 use crate::money::Usd;
 use crate::price::Meter;
 use crate::priced::Line;
@@ -21,8 +22,20 @@ pub enum Unpriced {
     NoRow { tried: Vec<Candidate> },
     /// The row prices none of the meters the call used
     MissingRates { row: RowRef, missing: Vec<Meter> },
-    /// This crate does not price this kind, or this case of it, yet. The caller prices it the old way
+    /// This crate does not price this case of the kind yet. The caller prices it the old way
     NotPorted(Kind),
+    /// The candidate walk hands the call to Python, which prices it by a path not ported here
+    Refused(RustRefusal),
+}
+
+impl PriceOutcome {
+    /// The receipt of a priced call, for a host that only needs to know whether Rust priced it
+    pub fn into_receipt(self) -> Option<Receipt> {
+        match self {
+            Self::Priced(receipt) => Some(*receipt),
+            Self::Unpriced(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
