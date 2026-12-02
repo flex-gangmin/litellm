@@ -2,7 +2,10 @@
 //! `rpd`, `itpm` or `otpm` is refused, on the counters in the router's cache. `io_token_limits`
 //! holds the `itpm`/`otpm` half.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use jiff::civil::Time;
 use litellm_core_utils::first_seen::FirstSeen;
@@ -17,8 +20,8 @@ use crate::{
     registry::Deployment,
 };
 
-use super::Settled;
-use crate::host::{IoTokenFacts, IoUsage};
+use super::{Admission, FilterFacts, Settled};
+use crate::host::IoUsage;
 
 mod io_token_limits;
 
@@ -183,6 +186,7 @@ impl Window {
             raised_by: RaisedBy::PreCallCheck(Box::new(Refused {
                 deployment_id: deployment.id.clone(),
                 resets_in: self.resets_in,
+                has_room: false,
             })),
         }
     }
@@ -230,15 +234,47 @@ pub(crate) fn reserves_io_tokens(deployment: &Deployment) -> bool {
     deployment.has_io_token_limits()
 }
 
-/// The `admit` stage: the attempt reserves its io tokens, then passes the deployment's
-/// `tpm`/`rpm`/`tpd`/`rpd` windows. A refusal hands back what the attempt reserved.
+/// The `filter` stage: a new Responses websocket goes to a deployment with room in its input
+/// window for its first turn, `turn_tokens` each, and to every candidate when none has room.
+pub(crate) async fn filter(
+    cache: &impl RouterCache,
+    candidates: Vec<Arc<Deployment>>,
+    facts: &FilterFacts,
+    now: SystemTime,
+) -> Vec<Arc<Deployment>> {
+    let Some(turn_tokens) = &facts.turn_tokens else {
+        return candidates;
+    };
+    let mut kept = Vec::with_capacity(candidates.len());
+    for (deployment, tokens) in candidates.iter().zip(turn_tokens) {
+        if !io_token_limits::misses_turn_room(cache, deployment, *tokens, now).await {
+            kept.push(deployment.clone());
+        }
+    }
+    if kept.is_empty() { candidates } else { kept }
+}
+
+/// The `admit` stage. An attempt reserves its io tokens, a new Responses websocket's first turn
+/// passes its input window instead, then the attempt passes the deployment's
+/// `tpm`/`rpm`/`tpd`/`rpd` windows. A refusal hands back what the attempt reserved. A later turn on
+/// an open websocket passes its input window alone.
 pub(crate) async fn admit(
     cache: &impl RouterCache,
     deployment: &Deployment,
     warned: &Warned,
-    io_facts: Option<&IoTokenFacts>,
+    admission: &Admission<'_>,
     now: SystemTime,
 ) -> Result<Admitted, Error> {
+    let io_facts = match admission {
+        Admission::Turn { input_tokens } => {
+            let io = io_token_limits::admit_turn(cache, deployment, *input_tokens, now).await?;
+            return Ok(Admitted {
+                charged: Charged::new(),
+                io,
+            });
+        }
+        Admission::Attempt(io_facts) => io_facts,
+    };
     if warned.first_time(deployment) {
         tracing::warn!(
             "Deployment '{}' configures itpm/otpm alongside tpm/rpm; both limit types are enforced on this deployment",
@@ -246,6 +282,9 @@ pub(crate) async fn admit(
         );
     }
     let io = match io_facts {
+        Some(facts) if facts.opens_socket => {
+            io_token_limits::admit_turn(cache, deployment, facts.input_tokens, now).await?
+        }
         Some(facts) => io_token_limits::reserve(cache, deployment, facts, now).await?,
         None => None,
     };
